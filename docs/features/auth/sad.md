@@ -226,16 +226,49 @@ fleethist деплоїться як єдиний Next.js застосунок н
 
 ## 9. Architecture decisions
 
-<!-- TBD — auto-populated as ADRs spawn -->
+| # | Title | Status | Section |
+|---|---|---|---|
+| 0001 | Store session tokens in HttpOnly cookie | Accepted | §4 |
+| 0002 | Validate session in Next.js middleware | Accepted | §4 |
+
+ADR файли: `docs/features/auth/adr/`
 
 ## 10. Quality requirements
 
-<!-- TBD — populated during Socratic walk -->
+**QG-1. Конфіденційність**
+- **When:** Visitor (без активної сесії) відкриває будь-який захищений URL
+- **Then:** Система редиректить на sign-in; жодні дані Owner і сам факт їх існування не розкриваються
+- **How verify:** Integration test: unauthenticated GET `/api/vehicles` → redirect 302 на `/sign-in` (без 200 з даними)
+
+**QG-2. Latency OAuth callback**
+- **When:** Owner завершує Google consent flow
+- **Then:** Обробка OAuth callback завершується за p95 ≤ 500 ms (без часу самого Google)
+- **How verify:** Server-side request log у Vercel; p95 вимірюється по логах в production
+
+**QG-3. Latency session validation**
+- **When:** Owner з активною сесією переходить на захищену сторінку
+- **Then:** Перевірка сесії в middleware завершується за p95 ≤ 50 ms
+- **How verify:** Middleware timing logs у Vercel; p95 вимірюється по логах в production
 
 ## 11. Risks and technical debt
 
-<!-- TBD — populated during Socratic walk -->
+| Risk / debt | Severity | Mitigation | Owner |
+|---|---|---|---|
+| Google OAuth недоступний — всі sign-in заблоковані | Medium | Sign-in сторінка показує "вхід тимчасово недоступний"; in-app fallback не в MVP | Mykhailo Podaniev |
+| Сесія на втраченому або спільному пристрої — Owner не може відкликати її дистанційно | Medium | Явний sign-out; прийнятий ризик для MVP — remote session revocation в v2 | Mykhailo Podaniev |
+| Session fixation при OAuth callback: новий токен має видаватись після кожного успішного callback | Low | `@supabase/ssr` `exchangeCodeForSession()` завжди видає новий токен; integration test перевіряє | Mykhailo Podaniev |
+
+**Accepted debt (прийнятий у v1, план на v2):**
+- Email + password auth відкладено до v2; тільки Google OAuth у MVP
+- Відсутній інструмент для дистанційного відкликання сесії власником
 
 ## 12. Glossary
 
-<!-- TBD — populated during Socratic walk -->
+| Term | Meaning |
+|---|---|
+| Owner | Автентифікована особа з Google-акаунтом; має ізольований простір даних |
+| Visitor | Неавтентифікована особа; не має доступу до жодних записів |
+| Session | Прив'язана до часу ідентифікація, що зберігається як HttpOnly cookie (Supabase access_token + refresh_token) |
+| OAuth Callback | Маршрут `/auth/callback`, що обмінює Google authorization code на Supabase session |
+| PKCE | Proof Key for Code Exchange — OAuth розширення, що запобігає перехопленню authorization code |
+| returnTo | URL-параметр, що зберігає адресу захищеної сторінки при редиректі на sign-in; використовується для повернення після авторизації |
