@@ -98,19 +98,131 @@ C4Context
 
 ## 5. Building block view
 
-<!-- TBD — populated during Socratic walk -->
+Архітектурний стиль — layered з Next.js App Router як точкою входу. Маршрути поділені на `(auth)` group (публічні) і `(protected)` group (вимагають сесії). Вся перевірка сесії відбувається в `middleware.ts` до рендерингу.
+
+**Структура модуля:**
+
+```
+src/
+├── middleware.ts                      — перевірка сесії, редирект Visitor → sign-in (Edge Runtime)
+├── app/
+│   ├── (auth)/
+│   │   ├── sign-in/page.tsx           — сторінка входу (кнопка Google)
+│   │   └── auth/callback/route.ts     — OAuth callback: обмін code на session + встановлення cookie
+│   ├── (protected)/
+│   │   └── vehicles/page.tsx          — список ТЗ Owner (захищено middleware)
+│   └── api/
+│       └── ...                        — data API routes (також захищені middleware)
+└── lib/
+    └── supabase/
+        ├── server.ts                  — createServerClient (Server Components + API routes)
+        └── client.ts                  — createBrowserClient (Client Components)
+```
+
+**C4 Container (L2):**
+
+```mermaid
+C4Container
+    title auth — Containers
+
+    Person(owner, "Owner")
+    Person(visitor, "Visitor")
+
+    Container_Boundary(fleethist, "fleethist (Next.js on Vercel)") {
+        Container(middleware, "Middleware", "Next.js Edge Runtime", "Перевіряє session cookie; редиректить Visitor на sign-in")
+        Container(web, "Web Frontend", "Next.js App Router + React + Mantine", "Sign-in сторінка та захищені сторінки")
+        Container(callback, "Auth Callback", "Next.js Route Handler", "Обмінює OAuth code на session tokens; встановлює cookie")
+        Container(api, "API Routes", "Next.js Route Handlers", "CRUD даних; читає Owner identity з сесії")
+    }
+
+    System_Ext(google, "Google OAuth", "Видає identity tokens")
+    System_Ext(supabase_auth, "Supabase Auth", "Видає та перевіряє session tokens")
+    ContainerDb(supabase_db, "Supabase PostgreSQL", "PostgreSQL (managed)", "vehicles + events")
+
+    Rel(owner, web, "Відкриває застосунок, натискає Sign in", "HTTPS")
+    Rel(visitor, middleware, "Запитує захищену сторінку", "HTTPS")
+    Rel(middleware, supabase_auth, "Перевіряє session token", "HTTPS")
+    Rel(middleware, web, "Пропускає або редиректить", "internal")
+    Rel(web, google, "Ініціює OAuth flow", "OAuth 2.0 redirect")
+    Rel(google, callback, "Повертає auth code", "HTTPS redirect")
+    Rel(callback, supabase_auth, "Обмінює code на session tokens", "HTTPS")
+    Rel(callback, web, "Редиректить Owner на returnTo URL", "HTTP redirect")
+    Rel(web, api, "Запитує дані ТЗ", "JSON/HTTPS")
+    Rel(api, supabase_db, "Читає/пише записи", "HTTPS")
+```
 
 ## 6. Runtime view
 
-<!-- TBD — populated during Socratic walk -->
+**Critical flow 1: Sign in with Google (happy path)**
+
+```mermaid
+sequenceDiagram
+    actor Owner
+    participant Middleware
+    participant Web as Web Frontend
+    participant Callback as Auth Callback
+    participant SupabaseAuth as Supabase Auth
+    participant Google
+
+    Owner->>Middleware: GET /vehicles (без сесії)
+    Middleware->>Web: redirect /sign-in?returnTo=/vehicles
+    Owner->>Web: натискає "Sign in with Google"
+    Web->>Google: OAuth redirect (PKCE flow)
+    Owner->>Google: підтверджує consent screen
+    Google->>Callback: GET /auth/callback?code=...
+    Callback->>SupabaseAuth: обмін code на session tokens
+    SupabaseAuth-->>Callback: access_token + refresh_token
+    Callback-->>Owner: redirect /vehicles (встановлює session cookie)
+    Owner->>Middleware: GET /vehicles (з session cookie)
+    Middleware->>SupabaseAuth: перевірка session token
+    SupabaseAuth-->>Middleware: сесія валідна
+    Middleware->>Web: пропускає запит
+    Web-->>Owner: список ТЗ
+```
+
+**Critical flow 2: Зовнішня інвалідація сесії (AC-06)**
+
+```mermaid
+sequenceDiagram
+    actor Owner
+    participant Middleware
+    participant Web as Web Frontend
+    participant SupabaseAuth as Supabase Auth
+
+    Owner->>Middleware: GET /vehicles (застаріла сесія)
+    Middleware->>SupabaseAuth: перевірка session token
+    SupabaseAuth-->>Middleware: сесія невалідна (відкликана зовні)
+    Middleware->>Web: redirect /sign-in?returnTo=/vehicles&notice=session_ended
+    Web-->>Owner: сторінка sign-in з повідомленням про завершення сесії
+    Owner->>Web: входить знову через Google
+    Web-->>Owner: redirect на збережений returnTo URL
+```
 
 ## 7. Deployment view
 
-<!-- TBD — populated during Socratic walk -->
+fleethist деплоїться як єдиний Next.js застосунок на Vercel (serverless functions). Middleware виконується на Vercel Edge Runtime (низька затримка перевірки сесії). Supabase Auth і PostgreSQL — managed services (Supabase cloud). Масштабування — автоматично через Vercel.
+
+**Monitoring:**
+- Vercel request logs — p95 latency OAuth callback і middleware
+- Supabase Auth logs — OAuth error rate
+- Алерт: OAuth error rate > 2% → перевірити Google OAuth конфігурацію
+
+**Scaling thresholds:**
+- MVP: один Vercel project, один Supabase project
+- Масштабування не потребує ручного втручання (serverless)
 
 ## 8. Crosscutting concepts
 
-<!-- TBD — populated during Socratic walk -->
+| Concept | Convention | Where defined |
+|---|---|---|
+| Authentication | Supabase Auth session в HttpOnly cookie; перевірка в `middleware.ts` | §4, ADR-0001, ADR-0002 |
+| Session rotation | Новий токен при кожному sign-in (включно з повторною авторизацією після AC-06) | spec §6 NFR |
+| Error handling | OAuth помилки → sign-in сторінка з повідомленням; API помилки → JSON `{error: string}` | §4 |
+| Logging | Vercel request logs (server-side); Supabase Auth logs для OAuth errors | §7 |
+| ID strategy | UUID (`gen_random_uuid()`) через Supabase | CLAUDE.md data model |
+| Internationalisation | N/A — один інтерфейс | — |
+| Observability | Vercel metrics (p95 latency); Supabase Auth dashboard | §7 |
+| Events | N/A — синхронний request/response в MVP | — |
 
 ## 9. Architecture decisions
 
