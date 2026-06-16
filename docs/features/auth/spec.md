@@ -127,5 +127,5 @@ Email + password authentication is a planned future addition; the MVP ships with
 
 ## 8. Open questions
 
-- [ ] Should the sign-in page show a specific "Google is currently unavailable" notice, or a generic "sign-in failed" message when the OAuth provider is unreachable? Default now: generic message. — owner: Mykhailo Podaniev, due: before sdd:design
-- [ ] Should the post-login redirect preserve query parameters in addition to the path? Default now: preserve path only. — owner: Mykhailo Podaniev, due: before sdd:tasks
+- [x] Should the sign-in page show a specific "Google is currently unavailable" notice, or a generic "sign-in failed" message when the OAuth provider is unreachable? **Decision: generic message.** — resolved: 2026-06-16 (sdd:design)
+- [x] Should the post-login redirect preserve query parameters in addition to the path? **Decision: preserve full URL (path + query params) — simpler implementation.** — resolved: 2026-06-16 (sdd:design)

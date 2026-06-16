@@ -108,7 +108,8 @@ src/
 ├── app/
 │   ├── (auth)/
 │   │   ├── sign-in/page.tsx           — сторінка входу (кнопка Google)
-│   │   └── auth/callback/route.ts     — OAuth callback: обмін code на session + встановлення cookie
+│   │   ├── auth/callback/route.ts     — OAuth callback: обмін code на session + встановлення cookie
+│   │   └── auth/sign-out/route.ts     — sign-out: видалення session cookie + редирект на sign-in
 │   ├── (protected)/
 │   │   └── vehicles/page.tsx          — список ТЗ Owner (захищено middleware)
 │   └── api/
@@ -180,7 +181,23 @@ sequenceDiagram
     Web-->>Owner: список ТЗ
 ```
 
-**Critical flow 2: Зовнішня інвалідація сесії (AC-06)**
+**Critical flow 2: Sign out (AC-05)**
+
+```mermaid
+sequenceDiagram
+    actor Owner
+    participant Web as Web Frontend
+    participant SignOut as Auth Sign-out
+    participant SupabaseAuth as Supabase Auth
+
+    Owner->>Web: натискає "Sign out"
+    Web->>SignOut: POST /auth/sign-out
+    SignOut->>SupabaseAuth: завершення сесії
+    SupabaseAuth-->>SignOut: ok
+    SignOut-->>Owner: redirect /sign-in (видаляє session cookie)
+```
+
+**Critical flow 3: Зовнішня інвалідація сесії (AC-06)**
 
 ```mermaid
 sequenceDiagram
@@ -194,8 +211,9 @@ sequenceDiagram
     SupabaseAuth-->>Middleware: сесія невалідна (відкликана зовні)
     Middleware->>Web: redirect /sign-in?returnTo=/vehicles&notice=session_ended
     Web-->>Owner: сторінка sign-in з повідомленням про завершення сесії
-    Owner->>Web: входить знову через Google
+    Owner->>Web: входить знову через Google (той самий акаунт)
     Web-->>Owner: redirect на збережений returnTo URL
+    Note over Owner,Web: якщо інший Google-акаунт — returnTo відкидається,<br/>Owner отримує /vehicles свого акаунту
 ```
 
 ## 7. Deployment view
@@ -216,7 +234,7 @@ fleethist деплоїться як єдиний Next.js застосунок н
 | Concept | Convention | Where defined |
 |---|---|---|
 | Authentication | Supabase Auth session в HttpOnly cookie; перевірка в `middleware.ts` | §4, ADR-0001, ADR-0002 |
-| Session rotation | Новий токен при кожному sign-in (включно з повторною авторизацією після AC-06) | spec §6 NFR |
+| Session rotation | Новий токен при кожному sign-in (включно з повторною авторизацією після AC-06); токен не змінюється при пасивному відновленні сесії (AC-04) | spec §6 NFR |
 | Error handling | OAuth помилки → sign-in сторінка з повідомленням; API помилки → JSON `{error: string}` | §4 |
 | Logging | Vercel request logs (server-side); Supabase Auth logs для OAuth errors | §7 |
 | ID strategy | UUID (`gen_random_uuid()`) через Supabase | CLAUDE.md data model |
@@ -248,7 +266,12 @@ ADR файли: `docs/features/auth/adr/`
 **QG-3. Latency session validation**
 - **When:** Owner з активною сесією переходить на захищену сторінку
 - **Then:** Перевірка сесії в middleware завершується за p95 ≤ 50 ms
-- **How verify:** Middleware timing logs у Vercel; p95 вимірюється по логах в production
+- **How verify:** Middleware timing logs у Vercel; p95 вимірюється по логах in production
+
+**QG-4. Availability**
+- **When:** Owner намагається увійти в будь-який момент часу
+- **Then:** Процес входу через Google OAuth доступний ≥ 99.5% часу; збої на боці Google не враховуються та логуються окремо
+- **How verify:** Monthly uptime window з Vercel + Supabase Auth dashboards; Google OAuth unavailability tracked окремо
 
 ## 11. Risks and technical debt
 
