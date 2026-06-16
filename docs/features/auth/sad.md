@@ -1,10 +1,10 @@
 ---
 status: Draft
 owner: "Mykhailo Podaniev"
-reviewers: ["Tech Lead", "Security Lead"]
+reviewers: ["Mykhailo Podaniev"]
 updated_at: "2026-06-16"
 feature_size: "M"
-target_surfaces: []  # filled in §4 — subset of: backend-service | web-frontend | mobile-app | desktop-app | cli | worker | library-sdk
+target_surfaces: ["web-frontend", "backend-service"]
 ---
 
 # Software Architecture Document — auth
@@ -84,7 +84,17 @@ C4Context
 
 ## 4. Solution strategy
 
-<!-- TBD — populated during Socratic walk -->
+**Target surfaces:** `web-frontend` + `backend-service` — fullstack Next.js App Router (одне deployable: SSR-сторінки + API routes).
+
+**Стратегічні рішення:**
+
+1. **Делегування ідентифікації Google через Supabase Auth** — замість власного auth-бекенду використовуємо Google OAuth через Supabase Auth. Supabase видає JWT access token + refresh token, керує їх оновленням і зберігає user records. Це усуває password storage, reset-flow і email verification з MVP.
+
+2. **HttpOnly cookie для зберігання сесії** — session tokens зберігаються в HttpOnly cookie (не localStorage). JavaScript не може прочитати cookie → захист від XSS-атак. Supabase SSR helper (`@supabase/ssr`) автоматично керує cookie і оновлює токени. → ADR-0001
+
+3. **`middleware.ts` як єдина точка перевірки авторизації** — Next.js middleware перевіряє наявність валідної сесії на кожному запиті до захищених маршрутів (Edge Runtime, до рендерингу сторінки). Одна точка захисту — немає ризику забути перевірку на новій сторінці. → ADR-0002
+
+4. **Post-login redirect зберігає повний URL** — при редиректі неавтентифікованого Visitor на sign-in зберігаємо повний URL (path + query parameters) у `returnTo` параметрі. Після успішного логіну Owner повертається на збережений URL. Простіша реалізація: беремо `request.url` цілком.
 
 ## 5. Building block view
 
