@@ -7,7 +7,7 @@ const VEHICLES_PATH = '/vehicles'
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: { user }, error } = await supabase.auth.getUser()
 
   const isSignInPage = pathname === SIGN_IN_PATH || pathname.startsWith('/sign-in')
   const isProtected = pathname.startsWith(VEHICLES_PATH)
@@ -17,6 +17,10 @@ export async function middleware(request: NextRequest) {
     signIn.pathname = SIGN_IN_PATH
     signIn.search = ''
     signIn.searchParams.set('returnTo', pathname)
+    // Distinguish externally invalidated sessions (error present) from anonymous visitors
+    if (error) {
+      signIn.searchParams.set('notice', 'session_ended')
+    }
     return NextResponse.redirect(signIn, 302)
   }
 
