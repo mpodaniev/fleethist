@@ -1,0 +1,77 @@
+{
+  "slug": "auth",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Set up Supabase SSR client factory functions",
+      "layer": "infra",
+      "deps": [],
+      "acs": ["AC-01", "AC-04"],
+      "dod": "createServerClient and createBrowserClient compile without errors; .env.local.example documents required env vars; unit test passes in mock environment",
+      "files_hint": ["src/lib/supabase/server.ts", "src/lib/supabase/client.ts"]
+    },
+    {
+      "id": "T2",
+      "title": "Implement Next.js middleware — session validation and redirect",
+      "layer": "app",
+      "deps": ["T1"],
+      "acs": ["AC-03", "AC-06", "AC-07"],
+      "dod": "Unauthenticated GET /vehicles → 302 /sign-in?returnTo=…; authenticated GET /sign-in → 302 /vehicles; externally-invalidated session → redirect with notice=session_ended",
+      "files_hint": ["src/middleware.ts"]
+    },
+    {
+      "id": "T3",
+      "title": "Implement OAuth callback route handler",
+      "layer": "ports",
+      "deps": ["T1"],
+      "acs": ["AC-01", "AC-02", "AC-06"],
+      "dod": "Valid code exchange sets HttpOnly cookie and redirects to returnTo; missing/invalid code redirects to /sign-in?error=oauth_failed; external returnTo is rejected",
+      "files_hint": ["src/app/(auth)/auth/callback/route.ts"]
+    },
+    {
+      "id": "T4",
+      "title": "Implement sign-out route handler",
+      "layer": "ports",
+      "deps": ["T1"],
+      "acs": ["AC-05"],
+      "dod": "POST /auth/sign-out clears session cookie and redirects 302 to /sign-in; subsequent GET /vehicles redirects to sign-in",
+      "files_hint": ["src/app/(auth)/auth/sign-out/route.ts"]
+    },
+    {
+      "id": "T5",
+      "title": "Build sign-in page UI",
+      "layer": "ui",
+      "deps": ["T3"],
+      "acs": ["AC-01", "AC-02", "AC-06"],
+      "dod": "Sign in with Google button initiates OAuth redirect; ?error=oauth_failed shows red Alert; ?notice=session_ended shows yellow Alert; clean state renders only button",
+      "files_hint": ["src/app/(auth)/sign-in/page.tsx", "src/app/(auth)/layout.tsx"]
+    },
+    {
+      "id": "T6",
+      "title": "Build protected vehicles page shell",
+      "layer": "ui",
+      "deps": ["T2", "T4", "T5"],
+      "acs": ["AC-01", "AC-04", "AC-05"],
+      "dod": "GET /vehicles with valid session renders Owner name and placeholder; sign-out button POSTs to /auth/sign-out and redirects to sign-in",
+      "files_hint": ["src/app/(protected)/vehicles/page.tsx", "src/app/(protected)/layout.tsx"]
+    },
+    {
+      "id": "T7",
+      "title": "Integration tests — middleware redirect flows",
+      "layer": "tests",
+      "deps": ["T6"],
+      "acs": ["AC-03", "AC-06", "AC-07"],
+      "dod": "All 5 middleware scenarios (unauthenticated redirect, enumeration block, authenticated skip, external invalidation notice, static passthrough) have passing tests",
+      "files_hint": ["src/__tests__/auth/middleware.test.ts"]
+    },
+    {
+      "id": "T8",
+      "title": "Integration tests — OAuth callback and sign-out flows",
+      "layer": "tests",
+      "deps": ["T3", "T6"],
+      "acs": ["AC-01", "AC-02", "AC-04", "AC-05"],
+      "dod": "All 7 scenarios (happy callback, error callback, no-code, open-redirect guard, session rotation, sign-out cookie clear, passive restore) have passing tests",
+      "files_hint": ["src/__tests__/auth/callback.test.ts", "src/__tests__/auth/sign-out.test.ts"]
+    }
+  ]
+}
