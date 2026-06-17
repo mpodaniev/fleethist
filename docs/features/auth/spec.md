@@ -129,3 +129,5 @@ Email + password authentication is a planned future addition; the MVP ships with
 
 - [x] Should the sign-in page show a specific "Google is currently unavailable" notice, or a generic "sign-in failed" message when the OAuth provider is unreachable? **Decision: generic message.** — resolved: 2026-06-16 (sdd:design)
 - [x] Should the post-login redirect preserve query parameters in addition to the path? **Decision: preserve full URL (path + query params) — simpler implementation.** — resolved: 2026-06-16 (sdd:design)
+- [ ] **AC-01 data isolation** — "shows only their own vehicles" not implemented in auth shell; deferred to `vehicles` feature where data fetching is built. Owner: vehicles feature. Condition: when vehicles list query is implemented. — opened: 2026-06-17 (sdd:review)
+- [ ] **Real Supabase integration tests** — `test-plan.md` declared ephemeral Supabase stack; actual tests are mock-level. Deferred to `vehicles` feature CI or pre-release stage. Owner: Mykhailo Podaniev. — opened: 2026-06-17 (sdd:review)
