@@ -16,10 +16,11 @@ function makeRequest(search: string) {
   return new NextRequest(`http://localhost:3000/auth/callback${search}`)
 }
 
-function mockExchangeCode(error: string | null = null) {
+function mockExchangeCode(error: string | null = null, userId = 'user-1') {
   mockCreateClient.mockResolvedValue({
     auth: {
       exchangeCodeForSession: jest.fn().mockResolvedValue({
+        data: error ? null : { session: { access_token: 'tok', user: { id: userId } } },
         error: error ? { message: error } : null,
       }),
     },
@@ -74,5 +75,24 @@ describe('T3: OAuth callback route handler', () => {
     const loc = new URL(res.headers.get('location')!)
     expect(loc.pathname).toBe('/vehicles')
     expect(loc.origin).toBe('http://localhost:3000')
+  })
+
+  // B2: AC-06 identity branches
+  it('B2: for_uid matches new user → returnTo is honoured', async () => {
+    mockExchangeCode(null, 'user-SAME')
+    const req = makeRequest('?code=ok&returnTo=%2Fsome%2Fpage&for_uid=user-SAME')
+    const res = await GET(req)
+    expect(res.status).toBe(302)
+    const loc = new URL(res.headers.get('location')!)
+    expect(loc.pathname).toBe('/some/page')
+  })
+
+  it('B2: for_uid differs from new user → returnTo discarded, redirects to /vehicles', async () => {
+    mockExchangeCode(null, 'user-NEW')
+    const req = makeRequest('?code=ok&returnTo=%2Fsome%2Fpage&for_uid=user-OLD')
+    const res = await GET(req)
+    expect(res.status).toBe(302)
+    const loc = new URL(res.headers.get('location')!)
+    expect(loc.pathname).toBe('/vehicles')
   })
 })

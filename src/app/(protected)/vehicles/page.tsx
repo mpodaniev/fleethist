@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import { Button, Container, Group, Text, Title } from '@mantine/core'
 
 export default async function VehiclesPage() {
   const supabase = await createClient()
@@ -12,16 +13,16 @@ export default async function VehiclesPage() {
   const ownerName = user.user_metadata?.full_name ?? user.email ?? 'Owner'
 
   return (
-    <main style={{ padding: '2rem' }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
-        <span>{ownerName}</span>
+    <Container pt="xl">
+      <Group justify="space-between" mb="xl">
+        <Text>{ownerName}</Text>
         <form action="/auth/sign-out" method="post">
-          <button type="submit">Sign out</button>
+          <Button type="submit" variant="default">Sign out</Button>
         </form>
-      </header>
+      </Group>
 
-      <h1>Vehicles</h1>
-      <p>Your vehicles will appear here.</p>
-    </main>
+      <Title order={1}>Vehicles</Title>
+      <Text mt="md">Your vehicles will appear here.</Text>
+    </Container>
   )
 }

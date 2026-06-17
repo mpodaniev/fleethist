@@ -8,9 +8,14 @@ jest.mock('@/lib/supabase/server', () => ({
   createClient: jest.fn(),
 }))
 
+jest.mock('next/navigation', () => ({
+  redirect: jest.fn(),
+}))
+
 import React from 'react'
 import { render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom'
+import { MantineProvider } from '@mantine/core'
 import { createClient } from '@/lib/supabase/server'
 import VehiclesPage from '@/app/(protected)/vehicles/page'
 
@@ -27,27 +32,29 @@ function mockUser(name: string) {
   } as any)
 }
 
+async function renderPage() {
+  const element = await VehiclesPage()
+  return render(<MantineProvider>{element}</MantineProvider>)
+}
+
 describe('T6: protected vehicles page shell', () => {
   afterEach(() => jest.clearAllMocks())
 
   it('AC-04: renders owner name when session is valid', async () => {
     mockUser('Mykhailo Podaniev')
-    const element = await VehiclesPage()
-    render(element)
+    await renderPage()
     expect(screen.getByText(/mykhailo podaniev/i)).toBeInTheDocument()
   })
 
   it('AC-01: renders a placeholder vehicles section', async () => {
     mockUser('Test Owner')
-    const element = await VehiclesPage()
-    render(element)
+    await renderPage()
     expect(screen.getByRole('heading', { name: /vehicles/i })).toBeInTheDocument()
   })
 
   it('AC-05: renders a sign-out form that POSTs to /auth/sign-out', async () => {
     mockUser('Test Owner')
-    const element = await VehiclesPage()
-    render(element)
+    await renderPage()
     const form = document.querySelector('form[action="/auth/sign-out"]')
     expect(form).not.toBeNull()
     expect(form?.getAttribute('method')).toBe('post')

@@ -1,33 +1,30 @@
 /**
  * Unit tests for Next.js middleware session validation (T2).
- * Tests the redirect logic by mocking Supabase session checks.
+ * Tests the redirect logic by mocking Supabase SSR client directly.
  */
-
-jest.mock('@/lib/supabase/server', () => ({
-  createClient: jest.fn(),
-}))
 
 jest.mock('@supabase/ssr', () => ({
   createServerClient: jest.fn(),
 }))
 
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest } from 'next/server'
 import { middleware, config } from '@/middleware'
-import { createClient } from '@/lib/supabase/server'
+import { createServerClient } from '@supabase/ssr'
 
-const mockCreateClient = createClient as jest.MockedFunction<typeof createClient>
+const mockCreateServerClient = createServerClient as jest.MockedFunction<typeof createServerClient>
 
 function makeRequest(pathname: string, search = '') {
   const url = `http://localhost:3000${pathname}${search}`
   return new NextRequest(url)
 }
 
-function mockSession(session: object | null) {
-  mockCreateClient.mockResolvedValue({
+function mockSession(user: object | null, error: any = null) {
+  mockCreateServerClient.mockImplementation((_url, _key, _options) => ({
     auth: {
-      getUser: jest.fn().mockResolvedValue({ data: { user: session }, error: null }),
+      getUser: jest.fn().mockResolvedValue({ data: { user }, error }),
+      getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
     },
-  } as any)
+  } as any))
 }
 
 describe('T2: middleware — session validation and redirects', () => {
@@ -70,7 +67,6 @@ describe('T2: middleware — session validation and redirects', () => {
 
   it('static files are excluded from middleware (config matcher)', () => {
     expect(config.matcher).toBeDefined()
-    // Matcher should include negative lookahead for _next/static
     const matcherStr = JSON.stringify(config.matcher)
     expect(matcherStr).toContain('_next/static')
   })
