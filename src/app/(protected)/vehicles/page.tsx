@@ -1,6 +1,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { Button, Container, Group, Text, Title } from '@mantine/core'
+import { listVehicles } from '@/lib/vehicles/queries'
+import { VehicleList } from './components/VehicleList'
 
 export default async function VehiclesPage() {
   const supabase = await createClient()
@@ -11,6 +13,7 @@ export default async function VehiclesPage() {
   }
 
   const ownerName = user.user_metadata?.full_name ?? user.email ?? 'Owner'
+  const vehicles = await listVehicles(supabase, user.id)
 
   return (
     <Container pt="xl">
@@ -21,8 +24,8 @@ export default async function VehiclesPage() {
         </form>
       </Group>
 
-      <Title order={1}>Vehicles</Title>
-      <Text mt="md">Your vehicles will appear here.</Text>
+      <Title order={1} mb="md">Vehicles</Title>
+      <VehicleList vehicles={vehicles} />
     </Container>
   )
 }
