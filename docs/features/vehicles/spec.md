@@ -33,6 +33,7 @@ Traceability: this feature closes the AC-01 data-isolation open question in [aut
 - **Rich Vehicle attributes** — brand/model, year, mileage, photos, and similar fields are deferred; only name, type, and an optional note ship now.
 - **Sharing or transferring a Vehicle** between Owners — each Vehicle belongs to exactly one Owner; there is no collaboration or ownership transfer.
 - **Bulk operations / import-export** of Vehicles — out of scope for this release.
+- **Name uniqueness** — not enforced; an Owner may register multiple Vehicles with the same name (a name is a label, not an identifier).
 
 ## 4. User stories
 
@@ -66,7 +67,7 @@ Traceability: this feature closes the AC-01 data-isolation open question in [aut
 ### AC-01 (US-01) — happy path
 **Given** an Owner is signed in
 **When** the Owner submits a new Vehicle with a non-empty name and a recognized type
-**Then** the system records the Vehicle against that Owner and it appears in the Owner's vehicles list
+**Then** the system records the Vehicle — including the optional note when one is provided, and with the name's surrounding whitespace trimmed — against that Owner, and it appears in the Owner's vehicles list
 
 ### AC-02 (US-01) — error
 **Given** an Owner is signed in
@@ -75,13 +76,13 @@ Traceability: this feature closes the AC-01 data-isolation open question in [aut
 
 ### AC-03 (US-01) — domain invariant
 **Given** an Owner is signed in
-**When** the Owner submits a Vehicle whose type is not one of the recognized vehicle types
+**When** the Owner submits a Vehicle whose type — compared after ignoring surrounding whitespace and letter case — is not one of the recognized vehicle types
 **Then** the system blocks the creation and tells the Owner that the type is not recognized, naming the recognized types
 
 ### AC-04 (US-02) — happy path
 **Given** an Owner is signed in and has registered one or more Vehicles
 **When** the Owner opens their vehicles list
-**Then** the system shows every Vehicle that Owner registered, with its name and type; if the Owner has none, the system shows an empty-state message inviting them to add their first Vehicle
+**Then** the system shows every Vehicle that Owner registered, with its name and type; each listed Vehicle offers edit and delete actions, and the optional note is shown when adding or editing a Vehicle; if the Owner has none, the system shows an empty-state message inviting them to add their first Vehicle
 
 ### AC-05 (US-03) — happy path
 **Given** an Owner owns a Vehicle
@@ -101,7 +102,17 @@ Traceability: this feature closes the AC-01 data-isolation open question in [aut
 ### AC-08 (US-05) — authorization
 **Given** two Owners each have their own Vehicles
 **When** one Owner attempts to view, edit, or delete a Vehicle belonging to the other Owner
-**Then** the system denies the action and does not reveal that the other Owner's Vehicle exists
+**Then** the system denies the action and does not reveal that the other Owner's Vehicle exists — the observable response is indistinguishable from that for a Vehicle that does not exist
+
+### AC-09 (US-03) — error
+**Given** an Owner owns a Vehicle
+**When** the Owner saves an edit whose name is empty or only whitespace
+**Then** the system blocks the change and tells the Owner that a name is required, and the Vehicle's stored details are unchanged
+
+### AC-10 (US-03) — domain invariant
+**Given** an Owner owns a Vehicle
+**When** the Owner saves an edit whose type is not one of the recognized vehicle types
+**Then** the system blocks the change and tells the Owner that the type is not recognized, naming the recognized types, and the Vehicle's stored details are unchanged
 
 ## 6. Non-functional requirements
 
@@ -122,6 +133,7 @@ Traceability: this feature closes the AC-01 data-isolation open question in [aut
   - *Injection through the name or note free-text fields*: input is treated as data, never executed or interpolated into a query; the fields are length-bounded.
   - *Spam-create of many Vehicles*: create is rate-limited per Owner (limit confirmed in §8).
   - *Unrecognized or tampered type value*: the system validates the type against the recognized set and rejects anything outside it (AC-03).
+  - *Accidental deletion*: the interface requires the Owner to explicitly confirm a deletion before it is issued — a UI safeguard (AC-07), not an API-enforced confirmation contract.
 - **Security review:** Required — this is the first feature to read and write Owner-scoped data and it implements the data-isolation boundary deferred from `auth`.
 
 ## 7. Metrics / KPIs
