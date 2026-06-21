@@ -6,7 +6,7 @@
 | # | Task | Layer | Owner | Estimate | Blocked by | Status |
 |---|---|---|---|---|---|---|
 | T1 | Create vehicles table + RLS + recency index | migration | Mykhailo Podaniev | S | — | done |
-| T2 | Recognized vehicle type set + Vehicle DTO | domain | Mykhailo Podaniev | S | — | todo |
+| T2 | Recognized vehicle type set + Vehicle DTO | domain | Mykhailo Podaniev | S | — | done |
 | T3 | Vehicle input validation | domain | Mykhailo Podaniev | M | T2 | todo |
 | T4 | Owner-scoped data-access helper | infra | Mykhailo Podaniev | M | T1, T2 | todo |
 | T5 | Collection Route Handler (GET/POST) | ports | Mykhailo Podaniev | M | T3, T4 | todo |
