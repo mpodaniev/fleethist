@@ -148,3 +148,52 @@ Traceability: this feature closes the AC-01 data-isolation open question in [aut
 - [ ] Is there a per-Owner create rate limit and/or a maximum Vehicle count, and what value? Default now: a soft create rate limit, no hard count cap. — owner: Mykhailo Podaniev, due: before sdd:tasks
 - [ ] What maximum lengths apply to the name and note fields? Default now: name ≤ 100 chars, note ≤ 2000 chars. — owner: Mykhailo Podaniev, due: before sdd:data-model
 - [ ] **Deliberate data-model changes vs CLAUDE.md** — this spec adds an optional `notes` field to a Vehicle (CLAUDE.md's `vehicles` schema has none) and widens the `type` set from 3 values (`bike`/`car`/`other`) to 7 with revised codes (`bicycle`, `motorcycle`, `scooter`, `atv`, `boat`, …). Both are intentional and must be carried into the schema. Default now: apply both as deliberate extensions; update CLAUDE.md's data model accordingly. — owner: Mykhailo Podaniev, due: before sdd:data-model
+
+## Test plan
+
+> Size S → test plan lives inline here. Levels are generic (unit / integration / component / e2e-through-UI / load); the concrete runners are detected by `implement` against the repo. Every §5 acceptance criterion maps to ≥1 named test; every error / authorization criterion has its own dedicated row.
+
+### Coverage table — AC → test
+
+| AC | Test (named from intent) | Level(s) | Notes |
+|---|---|---|---|
+| AC-01 | `trims surrounding whitespace from the name` | unit | name-normalization rule, no I/O |
+| AC-01 | `accepts a recognized type after trim + lowercase normalization` | unit | type-normalization + recognition rule |
+| AC-01 | `creates a vehicle scoped to the Owner and it appears in that Owner's list` | integration | real insert + read-back; persists optional note |
+| AC-02 | `empty-or-whitespace name on create is rejected with a name-required message` | unit | dedicated error row — validator only |
+| AC-02 | `a create with an empty name records no vehicle` | integration | dedicated error row — asserts nothing written |
+| AC-03 | `an unrecognized type on create is rejected, naming the recognized types` | unit | dedicated error row — message lists the 7 types |
+| AC-03 | `a create with an unrecognized type records no vehicle` | integration | dedicated error row — asserts nothing written |
+| AC-04 | `lists every vehicle the Owner registered, with name and type, newest first` | integration | exercises `idx_vehicles_user_created` recency sort |
+| AC-04 | `an Owner with no vehicles sees the empty-state invitation` | component | empty-state UI rendered in isolation |
+| AC-05 | `editing name, type, or note to valid values persists and the list reflects it` | integration | real update + read-back |
+| AC-06 | `deleting a vehicle cascades and removes its maintenance events` | integration | DB `ON DELETE CASCADE` on `events.vehicle_id`; realizes AC-06 |
+| AC-07 | `delete is not issued until the Owner explicitly confirms` | component | UI safeguard — confirm dialog gates the action; not an API contract |
+| AC-08 | `an Owner cannot read another Owner's vehicle — response is indistinguishable from non-existent` | integration | **cornerstone** — closes auth AC-01; covers read |
+| AC-08 | `an Owner cannot edit or delete another Owner's vehicle` | integration | dedicated authorization row — covers mutate; RLS + explicit filter |
+| AC-09 | `empty-or-whitespace name on edit is rejected with a name-required message` | unit | dedicated error row — validator only |
+| AC-09 | `a rejected edit leaves the stored vehicle unchanged` | integration | dedicated error row — read-back asserts no mutation |
+| AC-10 | `an unrecognized type on edit is rejected, naming the recognized types` | unit | dedicated error row |
+| AC-10 | `a rejected type edit leaves the stored vehicle unchanged` | integration | dedicated error row — read-back asserts no mutation |
+
+### Integration strategy — real, ephemeral dependency
+
+- **Dependency:** a throwaway real Postgres (testcontainers-style — a disposable instance spun up for the suite and torn down after), **with RLS enabled** so the AC-08 isolation tests exercise the authoritative guarantee (ADR-0002), not a mock. A mocked datastore is an anti-pattern here — it would not prove the cross-Owner boundary.
+- **Seed:** factories from `data-model.md` — `makeVehicle(overrides)` for valid rows, `makeOwner()` for the deterministic second Owner in the AC-08 isolation tests. PII-free fixtures.
+- **Cleanup boundary:** container per suite; `vehicles` truncated per test (its `events` children cascade) so no leftover state crosses tests.
+
+### Load (§6 numeric NFRs — advisory, run pre-release, not per-PR)
+
+Run with the load tool already in the repo, or e.g. k6 / Locust.
+
+| Scenario | Target rate | Duration | Metric & threshold |
+|---|---|---|---|
+| create / edit / delete a Vehicle | 20 req/s, single Owner | 2 min | p95 server-side ≤ 300 ms |
+| load the vehicles list | 50 req/s, single Owner | 2 min | p95 server-side ≤ 200 ms |
+
+(The §6 data-isolation-correctness NFR carries no rate — it is verified functionally by the AC-08 integration rows, not by a load scenario.)
+
+### CI placement
+
+- **Every PR:** unit + component + integration (fast, and the AC-08 isolation rows must gate every change to Owner-scoped queries).
+- **Pre-release / scheduled:** the two load scenarios above (advisory thresholds).
