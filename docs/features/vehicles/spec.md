@@ -1,0 +1,138 @@
+---
+status: Draft
+owner: "Mykhailo Podaniev"
+reviewers: ["Tech Lead"]
+updated_at: "2026-06-21"
+feature_size: "S"
+---
+
+# Spec — vehicles
+
+> **Glossary:** [CONTEXT](./CONTEXT.md)
+> **Reference module / docs / channels used:** `src/app/(protected)/vehicles/page.tsx`, `src/lib/supabase/*`, `src/middleware.ts` (auth feature code, for shared patterns: route groups, server-side Owner resolution, data isolation). Plus the interview.
+
+## 1. Context
+
+`fleethist` lets an Owner keep the maintenance history of their personal transport. Before any of that history can exist, the Owner needs a place to register the transport itself. Today the app authenticates the Owner (the `auth` feature) and shows an empty placeholder list — there is no way to create, view, edit, or remove a Vehicle. This feature delivers that core capability: an Owner manages their own fleet of Vehicles, each with a name and a type, optionally annotated with a free-text note.
+
+Why now: `vehicles` is the top item on the roadmap's Next horizon and the first feature to actually read and write Owner-scoped data. The `auth` feature deferred its data-isolation acceptance criterion ("an Owner sees only their own vehicles") to this feature because that is where the first Owner-scoped data query is built — so shipping `vehicles` closes that open thread. Two later roadmap features (`events`, maintenance reminders) depend on a Vehicle existing first.
+
+The committed approach is a straightforward owner-scoped CRUD over a single Vehicle record: create / list / edit / delete, with every operation hard-filtered to the calling Owner. The Vehicle type comes from a recognized but extensible set of seven categories (car, motorcycle, bicycle, scooter, ATV, boat, other); the set is validated in application logic so new types can be added later without a data migration.
+
+Traceability: this feature closes the AC-01 data-isolation open question in [auth/spec.md](../auth/spec.md) §8 ("shows only their own vehicles") and establishes the first real (non-mock) Owner-scoped integration test for that boundary — committed in the §6 data-isolation-correctness row. The data-isolation enforcement here is the realization of the boundary the `auth` middleware only guards at the page level.
+
+## 2. Goals
+
+- An Owner can build and maintain their own fleet — adding, viewing, editing, and removing Vehicles — without any other Owner ever seeing or affecting those records.
+- Every Vehicle is unambiguously categorized by a recognized type, so the downstream `events` and reminder features have a reliable basis for type-specific behavior.
+- Registering a Vehicle is low-friction: only a name and a type are required; everything else is optional.
+
+## 3. Non-goals
+
+- **Maintenance events** — recording, listing, or editing service events against a Vehicle is the separate `events` feature; this feature only manages the Vehicle record and removes its events on delete.
+- **Rich Vehicle attributes** — brand/model, year, mileage, photos, and similar fields are deferred; only name, type, and an optional note ship now.
+- **Sharing or transferring a Vehicle** between Owners — each Vehicle belongs to exactly one Owner; there is no collaboration or ownership transfer.
+- **Bulk operations / import-export** of Vehicles — out of scope for this release.
+
+## 4. User stories
+
+### US-01: Add a vehicle
+**As an** Owner
+**I want** to add a Vehicle with a name and a type (and optionally a note)
+**So that** I can start recording its maintenance history
+
+### US-02: View my vehicles
+**As an** Owner
+**I want** to see the list of my Vehicles
+**So that** I can pick one to work with or confirm what I have registered
+
+### US-03: Edit a vehicle
+**As an** Owner
+**I want** to change a Vehicle's name, type, or note
+**So that** I can correct a mistake or keep its details current
+
+### US-04: Delete a vehicle
+**As an** Owner
+**I want** to remove a Vehicle I no longer track
+**So that** my list stays relevant and uncluttered
+
+### US-05: Keep my fleet private
+**As an** Owner
+**I want** my Vehicles to be visible and editable only by me
+**So that** no other Owner can see or change my records
+
+## 5. Acceptance criteria
+
+### AC-01 (US-01) — happy path
+**Given** an Owner is signed in
+**When** the Owner submits a new Vehicle with a non-empty name and a recognized type
+**Then** the system records the Vehicle against that Owner and it appears in the Owner's vehicles list
+
+### AC-02 (US-01) — error
+**Given** an Owner is signed in
+**When** the Owner submits a new Vehicle whose name is empty or only whitespace
+**Then** the system blocks the creation and tells the Owner that a name is required, and no Vehicle is recorded
+
+### AC-03 (US-01) — domain invariant
+**Given** an Owner is signed in
+**When** the Owner submits a Vehicle whose type is not one of the recognized vehicle types
+**Then** the system blocks the creation and tells the Owner that the type is not recognized, naming the recognized types
+
+### AC-04 (US-02) — happy path
+**Given** an Owner is signed in and has registered one or more Vehicles
+**When** the Owner opens their vehicles list
+**Then** the system shows every Vehicle that Owner registered, with its name and type; if the Owner has none, the system shows an empty-state message inviting them to add their first Vehicle
+
+### AC-05 (US-03) — happy path
+**Given** an Owner owns a Vehicle
+**When** the Owner changes its name, type, or note to valid values and saves
+**Then** the system records the updated details and the list reflects the change
+
+### AC-06 (US-04) — cross-context
+**Given** an Owner owns a Vehicle that has maintenance events recorded against it
+**When** the Owner confirms deletion of that Vehicle
+**Then** the system removes the Vehicle together with all of its maintenance events, and the Vehicle no longer appears in the Owner's list
+
+### AC-07 (US-04) — error / safety
+**Given** an Owner chooses to delete a Vehicle
+**When** the deletion has not been explicitly confirmed by the Owner
+**Then** the system does not remove the Vehicle and keeps it in the list
+
+### AC-08 (US-05) — authorization
+**Given** two Owners each have their own Vehicles
+**When** one Owner attempts to view, edit, or delete a Vehicle belonging to the other Owner
+**Then** the system denies the action and does not reveal that the other Owner's Vehicle exists
+
+## 6. Non-functional requirements
+
+| Aspect | Target | Measurement |
+|---|---|---|
+| Latency p95 — create / edit / delete a Vehicle | ≤ 300 ms | server-side request log, excluding client network roundtrip |
+| Latency p95 — load the vehicles list | ≤ 200 ms | server-side request log |
+| Availability | ≥ 99.5% excluding upstream (auth / data provider) outages | monthly uptime window |
+| Data isolation correctness | 100% — every read and write of a Vehicle is filtered to the calling Owner; zero cross-Owner reads/writes | integration test asserts an Owner cannot read or mutate another Owner's Vehicle (closes auth AC-01) |
+
+## 6.1 Security / privacy
+
+- **Data classification:** Confidential — a Vehicle record is tied to a real Owner identity and forms the spine of their personal maintenance history.
+- **Personal data touched:** Vehicle name (free text, may contain a personally chosen label), optional note (free text). No new identity fields beyond the Owner association established by `auth`.
+- **AuthZ/AuthN impact:** All Vehicle operations require an active Owner session (already enforced for protected pages by `auth`). Every Vehicle read and write is additionally filtered by the calling Owner, so one Owner can never reach another Owner's data even with a guessed identifier.
+- **Abuse cases:**
+  - *Cross-Owner access via a guessed Vehicle identifier*: the system filters every operation by the calling Owner and denies access without confirming the record exists.
+  - *Injection through the name or note free-text fields*: input is treated as data, never executed or interpolated into a query; the fields are length-bounded.
+  - *Spam-create of many Vehicles*: create is rate-limited per Owner (limit confirmed in §8).
+  - *Unrecognized or tampered type value*: the system validates the type against the recognized set and rejects anything outside it (AC-03).
+- **Security review:** Required — this is the first feature to read and write Owner-scoped data and it implements the data-isolation boundary deferred from `auth`.
+
+## 7. Metrics / KPIs
+
+- **Vehicle creation success rate** — baseline: 0 (new feature), target: ≥ 98% of submitted create attempts with valid input succeed within 30 days of launch.
+- **Owner activation** — baseline: 0, target: ≥ 80% of active Owners have at least one Vehicle registered within 30 days of launch.
+- **Cross-Owner data exposure incidents** — baseline: 0, target: 0 confirmed incidents of one Owner accessing another Owner's Vehicle (ongoing).
+
+## 8. Open questions
+
+- [ ] What is the default sort order of the vehicles list? Default now: most recently added first. — owner: Mykhailo Podaniev, due: before sdd:design
+- [ ] Is there a per-Owner create rate limit and/or a maximum Vehicle count, and what value? Default now: a soft create rate limit, no hard count cap. — owner: Mykhailo Podaniev, due: before sdd:tasks
+- [ ] What maximum lengths apply to the name and note fields? Default now: name ≤ 100 chars, note ≤ 2000 chars. — owner: Mykhailo Podaniev, due: before sdd:data-model
+- [ ] **Deliberate data-model changes vs CLAUDE.md** — this spec adds an optional `notes` field to a Vehicle (CLAUDE.md's `vehicles` schema has none) and widens the `type` set from 3 values (`bike`/`car`/`other`) to 7 with revised codes (`bicycle`, `motorcycle`, `scooter`, `atv`, `boat`, …). Both are intentional and must be carried into the schema. Default now: apply both as deliberate extensions; update CLAUDE.md's data model accordingly. — owner: Mykhailo Podaniev, due: before sdd:data-model
