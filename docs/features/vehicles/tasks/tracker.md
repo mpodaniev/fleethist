@@ -15,6 +15,6 @@
 | T8 | Create/edit vehicle form | ui | Mykhailo Podaniev | M | T2, T5, T6 | done |
 | T9 | Delete-confirmation safeguard | ui | Mykhailo Podaniev | S | T6 | done |
 | T10 | Cross-Owner isolation integration test | tests | Mykhailo Podaniev | M | T5, T6 | done (integration NON-red — no DB) |
-| T11 | Update CLAUDE.md data model | docs | Mykhailo Podaniev | S | T1 | todo |
+| T11 | Update CLAUDE.md data model | docs | Mykhailo Podaniev | S | T1 | done |
 
 **Total:** 11 tasks, ~6–7 person-days.
