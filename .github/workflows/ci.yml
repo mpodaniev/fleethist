@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [master, 'feat/**']
+  pull_request:
+    branches: [master]
+
+jobs:
+  ci:
+    name: Lint + test (AC-08 isolation gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start Supabase local stack
+        run: supabase start
+
+      - name: Seed test owners and capture tokens
+        run: |
+          set -euo pipefail
+
+          STATUS=$(supabase status)
+          IT_URL=$(echo "$STATUS"  | awk '/API URL/{print $NF}')
+          IT_ANON=$(echo "$STATUS" | awk '/anon key/{print $NF}')
+          SERVICE=$(echo "$STATUS" | awk '/service_role key/{print $NF}')
+
+          # Create Owner A (email_confirm:true bypasses the email OTP flow)
+          curl -sf -X POST "$IT_URL/auth/v1/admin/users" \
+            -H "Authorization: Bearer $SERVICE" \
+            -H "Content-Type: application/json" \
+            -d '{"email":"owner-a@test.local","password":"Pw-A!ci99","email_confirm":true}' \
+            -o /dev/null
+
+          # Create Owner B
+          curl -sf -X POST "$IT_URL/auth/v1/admin/users" \
+            -H "Authorization: Bearer $SERVICE" \
+            -H "Content-Type: application/json" \
+            -d '{"email":"owner-b@test.local","password":"Pw-B!ci99","email_confirm":true}' \
+            -o /dev/null
+
+          # Sign in as Owner A to get an access token (JWT with sub = user uuid)
+          TOKEN_A=$(curl -sf -X POST "$IT_URL/auth/v1/token?grant_type=password" \
+            -H "apikey: $IT_ANON" \
+            -H "Content-Type: application/json" \
+            -d '{"email":"owner-a@test.local","password":"Pw-A!ci99"}' \
+            | jq -r '.access_token')
+
+          # Sign in as Owner B
+          TOKEN_B=$(curl -sf -X POST "$IT_URL/auth/v1/token?grant_type=password" \
+            -H "apikey: $IT_ANON" \
+            -H "Content-Type: application/json" \
+            -d '{"email":"owner-b@test.local","password":"Pw-B!ci99"}' \
+            | jq -r '.access_token')
+
+          # Mask tokens so they don't appear in CI logs
+          echo "::add-mask::$TOKEN_A"
+          echo "::add-mask::$TOKEN_B"
+
+          {
+            echo "VEHICLES_IT_URL=$IT_URL"
+            echo "VEHICLES_IT_ANON_KEY=$IT_ANON"
+            echo "VEHICLES_IT_OWNER_A_TOKEN=$TOKEN_A"
+            echo "VEHICLES_IT_OWNER_B_TOKEN=$TOKEN_B"
+          } >> "$GITHUB_ENV"
+
+      - name: Run tests
+        run: npm test -- --forceExit
