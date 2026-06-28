@@ -1,8 +1,11 @@
 name: CI
 
 on:
+  # Feature branches are covered by the pull_request trigger; pushing to one
+  # while its PR is open would otherwise run the job twice. Keep push for master
+  # so post-merge on the default branch is still verified.
   push:
-    branches: [master, 'feat/**']
+    branches: [master]
   pull_request:
     branches: [master]
 
