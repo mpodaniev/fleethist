@@ -17,6 +17,12 @@ CREATE TABLE IF NOT EXISTS public.vehicles (
 CREATE INDEX IF NOT EXISTS idx_vehicles_user_created
     ON public.vehicles (user_id, created_at DESC);
 
+-- Base table access for the API roles. RLS layers on top of these grants:
+-- the grant permits reaching the table at all, the policies below decide which
+-- rows. A hosted Supabase project wires these via default privileges; on a bare
+-- Postgres (e.g. CI) they must be explicit, or every query is "permission denied".
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.vehicles TO anon, authenticated;
+
 -- ADR-0002: Row Level Security is the authoritative isolation guarantee.
 ALTER TABLE public.vehicles ENABLE ROW LEVEL SECURITY;
 
