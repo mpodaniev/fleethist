@@ -37,10 +37,12 @@ jobs:
         run: |
           set -euo pipefail
 
-          STATUS=$(supabase status)
-          IT_URL=$(echo "$STATUS"  | awk '/API URL/{print $NF}')
-          IT_ANON=$(echo "$STATUS" | awk '/anon key/{print $NF}')
-          SERVICE=$(echo "$STATUS" | awk '/service_role key/{print $NF}')
+          # Machine-readable status: emits API_URL / ANON_KEY / SERVICE_ROLE_KEY
+          # as shell assignments — robust against human-output formatting changes.
+          eval "$(supabase status -o env)"
+          IT_URL="$API_URL"
+          IT_ANON="$ANON_KEY"
+          SERVICE="$SERVICE_ROLE_KEY"
 
           # Create Owner A (email_confirm:true bypasses the email OTP flow)
           curl -sf -X POST "$IT_URL/auth/v1/admin/users" \
