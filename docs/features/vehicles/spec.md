@@ -89,10 +89,12 @@ Traceability: this feature closes the AC-01 data-isolation open question in [aut
 **When** the Owner changes its name, type, or note to valid values and saves
 **Then** the system records the updated details and the list reflects the change
 
-### AC-06 (US-04) — cross-context
+### AC-06 (US-04) — cross-context — _partially deferred (see §8)_
 **Given** an Owner owns a Vehicle that has maintenance events recorded against it
 **When** the Owner confirms deletion of that Vehicle
 **Then** the system removes the Vehicle together with all of its maintenance events, and the Vehicle no longer appears in the Owner's list
+
+> **Coverage note (review 2026-06-21):** the Vehicle-removal half ships and is tested now. The *event-cascade* half cannot be realized until the `events` table exists (separate `events` feature) — the `ON DELETE CASCADE` FK that fulfils it is declared there. Do **not** book AC-06 as fully done until `events` lands its cascade integration test. Tracked in §8.
 
 ### AC-07 (US-04) — error / safety
 **Given** an Owner chooses to delete a Vehicle
@@ -148,6 +150,8 @@ Traceability: this feature closes the AC-01 data-isolation open question in [aut
 - [ ] Is there a per-Owner create rate limit and/or a maximum Vehicle count, and what value? Default now: a soft create rate limit, no hard count cap. — owner: Mykhailo Podaniev, due: before sdd:tasks
 - [ ] What maximum lengths apply to the name and note fields? Default now: name ≤ 100 chars, note ≤ 2000 chars. — owner: Mykhailo Podaniev, due: before sdd:data-model
 - [ ] **Deliberate data-model changes vs CLAUDE.md** — this spec adds an optional `notes` field to a Vehicle (CLAUDE.md's `vehicles` schema has none) and widens the `type` set from 3 values (`bike`/`car`/`other`) to 7 with revised codes (`bicycle`, `motorcycle`, `scooter`, `atv`, `boat`, …). Both are intentional and must be carried into the schema. Default now: apply both as deliberate extensions; update CLAUDE.md's data model accordingly. — owner: Mykhailo Podaniev, due: before sdd:data-model
+- [ ] **AC-08 isolation proof is CI-gated (review 2026-06-21, OPEN GATE)** — the cornerstone cross-Owner isolation suite (`src/__tests__/vehicles/isolation-integration.test.ts`) is `describe.skip` whenever the `VEHICLES_IT_*` env vars are absent, so it does **not** run locally. The RLS row-level guarantee (ADR-0002's authoritative layer) is only exercised when CI provisions an ephemeral Postgres + two seeded Owner tokens; the local unit tests pin only the explicit `.eq('user_id', …)` filter (second layer). **Gate:** this suite must run green in CI against a real RLS-enabled Postgres before `vehicles` is considered to satisfy AC-08 / the §6 100%-isolation NFR / QG-1 — do not treat AC-08 as proven until that CI run is confirmed. — owner: Mykhailo Podaniev, due: before merge
+- [ ] **AC-06 event-cascade deferred to `events` feature (review 2026-06-21)** — vehicle deletion ships and is tested; the `ON DELETE CASCADE` removal of a Vehicle's maintenance events cannot be realized or tested until the `events` table exists. The delete-confirm UI copy no longer promises event removal. Re-verify AC-06's cascade half when `events` lands. — owner: Mykhailo Podaniev, due: with events feature
 
 ## Test plan
 

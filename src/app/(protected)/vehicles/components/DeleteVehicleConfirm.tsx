@@ -13,8 +13,9 @@ interface DeleteVehicleConfirmProps {
 }
 
 // Explicit confirmation safeguard before a destructive delete (AC-07). Only on
-// confirm does it issue DELETE and refresh the list (AC-06); dismissing leaves
-// the vehicle untouched.
+// confirm does it issue DELETE and refresh the list; dismissing leaves the
+// vehicle untouched. AC-06's event-cascade lands with the events feature (no
+// events table yet), so the copy below does not promise event removal.
 export function DeleteVehicleConfirm({ vehicle, opened, onClose, onDeleted }: DeleteVehicleConfirmProps) {
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
@@ -49,8 +50,7 @@ export function DeleteVehicleConfirm({ vehicle, opened, onClose, onDeleted }: De
           </Alert>
         )}
         <Text>
-          Delete <strong>{vehicle.name}</strong>? This also removes all of its maintenance
-          events and cannot be undone.
+          Delete <strong>{vehicle.name}</strong>? This cannot be undone.
         </Text>
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>

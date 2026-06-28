@@ -94,6 +94,8 @@ describe('T8: VehicleForm — edit', () => {
 
     const nameInput = screen.getByLabelText(/name/i) as HTMLInputElement
     expect(nameInput.value).toBe('Old Name')
+    // AC-04: the optional note is shown (prefilled) when editing a vehicle.
+    expect((screen.getByLabelText(/note/i) as HTMLTextAreaElement).value).toBe('note')
     fireEvent.change(nameInput, { target: { value: 'New Name' } })
     fireEvent.click(screen.getByRole('button', { name: /save|update/i }))
 
