@@ -1,0 +1,104 @@
+{
+  "slug": "vehicles",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Create vehicles table with Owner-scoped RLS + recency index",
+      "layer": "migration",
+      "deps": [],
+      "acs": ["AC-04", "AC-06", "AC-08"],
+      "dod": "The staged migration is promoted to live migrations/, applies and reverts cleanly; the table, idx_vehicles_user_created index, and the four per-command RLS policies (user_id = auth.uid()) exist.",
+      "files_hint": ["docs/features/vehicles/migrations/01_create_vehicles.up.sql", "docs/features/vehicles/migrations/01_create_vehicles.down.sql"]
+    },
+    {
+      "id": "T2",
+      "title": "Define recognized vehicle type set + Vehicle DTO",
+      "layer": "domain",
+      "deps": [],
+      "acs": ["AC-03", "AC-10"],
+      "dod": "RECOGNIZED_VEHICLE_TYPES exports the 7 canonical codes and the Vehicle/VehicleType types match openapi.yaml; a unit test asserts the set's contents and order.",
+      "files_hint": ["src/lib/vehicles/types.ts"]
+    },
+    {
+      "id": "T3",
+      "title": "Implement vehicle input validation (name, type normalize+check, note bounds)",
+      "layer": "domain",
+      "deps": ["T2"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-09", "AC-10"],
+      "dod": "Unit tests pass: name trimmed + required (≤100), note ≤2000, type normalized (trim+lowercase) then checked against the recognized set; each failure yields its coded error (vehicle.name_required / vehicle.type_not_recognized with recognized list).",
+      "files_hint": ["src/lib/vehicles/validation.ts"]
+    },
+    {
+      "id": "T4",
+      "title": "Add Owner-scoped vehicles data-access helper",
+      "layer": "infra",
+      "deps": ["T1", "T2"],
+      "acs": ["AC-04", "AC-08"],
+      "dod": "A shared helper performs list/create/update/delete via the Supabase server client, every query carrying an explicit .eq('user_id', owner) filter and list ordered created_at DESC; an integration test confirms list returns only the caller's rows.",
+      "files_hint": ["src/lib/vehicles/queries.ts"]
+    },
+    {
+      "id": "T5",
+      "title": "Build collection Route Handler — GET list + POST create",
+      "layer": "ports",
+      "deps": ["T3", "T4"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04"],
+      "dod": "GET /api/vehicles returns the {items} envelope (200); POST creates after validation, returning 201 with the Vehicle or 400 with the coded error; 401 when no Owner session — matching openapi.yaml.",
+      "files_hint": ["src/app/api/vehicles/route.ts"]
+    },
+    {
+      "id": "T6",
+      "title": "Build item Route Handler — PATCH edit + DELETE",
+      "layer": "ports",
+      "deps": ["T3", "T4"],
+      "acs": ["AC-05", "AC-06", "AC-08", "AC-09", "AC-10"],
+      "dod": "PATCH /api/vehicles/{id} updates supplied fields (200) or 400 on invalid; DELETE returns 204; a vehicle that is missing OR owned by another Owner returns 404 indistinguishably — matching openapi.yaml.",
+      "files_hint": ["src/app/api/vehicles/[id]/route.ts"]
+    },
+    {
+      "id": "T7",
+      "title": "Render the vehicles list page + empty state",
+      "layer": "ui",
+      "deps": ["T4"],
+      "acs": ["AC-04"],
+      "dod": "The (protected)/vehicles server component lists each Vehicle (name + type) most-recently-added first with edit/delete actions, and shows the empty-state invitation when the Owner has none.",
+      "files_hint": ["src/app/(protected)/vehicles/page.tsx", "src/app/(protected)/vehicles/components/VehicleList.tsx"]
+    },
+    {
+      "id": "T8",
+      "title": "Build the create/edit vehicle form (Mantine)",
+      "layer": "ui",
+      "deps": ["T2", "T5", "T6"],
+      "acs": ["AC-01", "AC-04", "AC-05"],
+      "dod": "A Mantine form (name input, type select from RECOGNIZED_VEHICLE_TYPES, optional note) posts to POST/PATCH, surfaces the API's coded validation errors, and refreshes the list on success.",
+      "files_hint": ["src/app/(protected)/vehicles/components/VehicleForm.tsx"]
+    },
+    {
+      "id": "T9",
+      "title": "Add delete-confirmation UI safeguard",
+      "layer": "ui",
+      "deps": ["T6"],
+      "acs": ["AC-06", "AC-07"],
+      "dod": "Delete requires an explicit Mantine confirm dialog before issuing DELETE; dismissing leaves the Vehicle in the list; confirming removes it and refreshes.",
+      "files_hint": ["src/app/(protected)/vehicles/components/DeleteVehicleConfirm.tsx"]
+    },
+    {
+      "id": "T10",
+      "title": "Add cross-Owner isolation integration test",
+      "layer": "tests",
+      "deps": ["T5", "T6"],
+      "acs": ["AC-08"],
+      "dod": "An integration test proves Owner B cannot read, edit, or delete Owner A's Vehicle (each returns empty/404); closes auth AC-01 and asserts the §6 data-isolation-correctness boundary.",
+      "files_hint": ["src/__tests__/vehicles/isolation-integration.test.ts"]
+    },
+    {
+      "id": "T11",
+      "title": "Update CLAUDE.md data model to the shipped schema",
+      "layer": "docs",
+      "deps": ["T1"],
+      "acs": ["AC-03"],
+      "dod": "CLAUDE.md's vehicles schema reflects the 7 recognized types + optional notes + created_at, superseding the legacy 3-type/no-notes block (spec §8 / data-model.md accepted debt).",
+      "files_hint": ["CLAUDE.md"]
+    }
+  ]
+}

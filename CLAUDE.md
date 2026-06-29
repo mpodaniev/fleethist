@@ -35,10 +35,15 @@ React компоненти у `src/app/` — тільки UI, звертають
 ```sql
 vehicles (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id uuid REFERENCES auth.users NOT NULL,
-  name text NOT NULL,
-  type text NOT NULL   -- 'bike' | 'car' | 'other'
+  user_id uuid NOT NULL REFERENCES auth.users ON DELETE CASCADE,
+  name text NOT NULL,                    -- app-validated: trimmed, non-empty, ≤100
+  type text NOT NULL,                    -- recognized set, validated in app logic (no DB enum):
+                                         -- 'car' | 'motorcycle' | 'bicycle' | 'scooter' | 'atv' | 'boat' | 'other'
+  notes text,                            -- optional, ≤2000
+  created_at timestamptz NOT NULL DEFAULT now()  -- drives "most recently added first"
 )
+-- RLS: enabled; four per-command policies scope every row to user_id = auth.uid() (ADR-0002).
+-- Recency index idx_vehicles_user_created (user_id, created_at DESC).
 
 events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

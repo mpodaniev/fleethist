@@ -1,0 +1,310 @@
+# Derived contract for the `vehicles` feature — DO NOT hand-edit field-by-field.
+#   fields + constraints  ← data-model.md  (id/user_id/name/type/notes/created_at + bounds)
+#   error responses       ← sad.md §6 sequence alt-branches (validation 400, cross-Owner → 404)
+#   endpoint list + shape ← spec.md §4 user stories (US-01..US-04) / §5 acceptance criteria
+# Interface kind: HTTP/REST. target_surfaces is [web-frontend] (a UI surface), but ADR-0001 puts all
+# CRUD in Next.js Route Handlers (src/app/api/vehicles) — those handlers ARE the HTTP surface the React
+# UI consumes, so this OpenAPI fixes that internal boundary. Rationale recorded in api-sync-report.md.
+# Auth is a Supabase SESSION COOKIE (Owner resolved server-side via supabase.auth.getUser()), not a
+# bearer token — security scheme reflects that. List is a plain {items} envelope (no cursor pagination)
+# — a deliberate, documented deviation from the skill default, justified by personal-fleet scale.
+openapi: 3.1.0
+
+info:
+  title: Vehicles API
+  version: 0.1.0
+  description: |
+    Owner-scoped CRUD over a personal fleet of Vehicles. An authenticated Owner can create, list,
+    edit, and delete Vehicles (name + recognized type + optional note), with every operation
+    hard-scoped to the calling Owner — zero cross-Owner reads or writes. This is the first feature in
+    fleethist to read and write Owner-scoped data and the foundation later events/reminder features
+    build on. Owner identity is resolved server-side from the Supabase session on every request and is
+    never taken from client input.
+
+servers:
+  - url: https://fleethist.example.com
+    description: Production
+  - url: http://localhost:3000
+    description: Local
+
+# Global default — every operation requires an authenticated Owner session. No endpoint is public.
+security:
+  - SupabaseSession: []
+
+paths:
+  /api/vehicles:
+    get:
+      summary: List the calling Owner's vehicles, most recently added first
+      operationId: listVehicles
+      description: |
+        Returns every Vehicle owned by the calling Owner, ordered most recently added first
+        (created_at DESC — index idx_vehicles_user_created). An Owner with no Vehicles gets an empty
+        items array; the UI renders the empty-state invitation. (US-02 / AC-04)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VehicleList" }
+              example:
+                items:
+                  - id: "5b1d2c3e-0000-4000-8000-000000000001"
+                    name: "Test Bike"
+                    type: "bicycle"
+                    notes: null
+                    created_at: "2026-06-21T10:15:00Z"
+                  - id: "5b1d2c3e-0000-4000-8000-000000000002"
+                    name: "Test Car"
+                    type: "car"
+                    notes: "Winter tyres in the garage"
+                    created_at: "2026-06-20T08:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+    post:
+      summary: Create a vehicle for the calling Owner
+      operationId: createVehicle
+      description: |
+        Records a new Vehicle against the calling Owner. The name is trimmed; the type is normalized
+        (trim + lowercase) and checked against the recognized set; the optional note is stored when
+        provided. (US-01 / AC-01..AC-03)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VehicleCreate" }
+            example:
+              name: "Test Bike"
+              type: "bicycle"
+              notes: null
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Vehicle" }
+              example:
+                id: "5b1d2c3e-0000-4000-8000-000000000001"
+                name: "Test Bike"
+                type: "bicycle"
+                notes: null
+                created_at: "2026-06-21T10:15:00Z"
+        "400":
+          description: |
+            Validation failed — name required (AC-02), name too long, type not recognized (AC-03),
+            or note too long. The body's `code` names the exact rule.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                name_required:
+                  value: { code: "vehicle.name_required", message: "A name is required." }
+                type_not_recognized:
+                  value:
+                    code: "vehicle.type_not_recognized"
+                    message: "That vehicle type is not recognized."
+                    details:
+                      recognized: ["car", "motorcycle", "bicycle", "scooter", "atv", "boat", "other"]
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          description: |
+            Too many create attempts — per-Owner soft create rate limit (spec §8). The concrete
+            limit/window is DEFERRED (owner: Mykhailo Podaniev, due: before sdd:tasks); this response
+            reserves the shape so consumers handle it from day one.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "vehicle.rate_limited"
+                message: "Too many vehicles created recently. Please try again later."
+
+  /api/vehicles/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        description: the Vehicle's id (uuid)
+        schema: { type: string, format: uuid }
+    patch:
+      summary: Edit one of the calling Owner's vehicles
+      operationId: updateVehicle
+      description: |
+        Updates the name, type, and/or note of a Vehicle the calling Owner owns. Partial — only the
+        supplied fields change. A Vehicle that does not exist OR belongs to another Owner returns 404,
+        indistinguishable from a non-existent one (AC-08). (US-03 / AC-05, AC-09, AC-10)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VehicleUpdate" }
+            example:
+              name: "Test Bike (renamed)"
+              type: "scooter"
+      responses:
+        "200":
+          description: OK — updated vehicle
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Vehicle" }
+              example:
+                id: "5b1d2c3e-0000-4000-8000-000000000001"
+                name: "Test Bike (renamed)"
+                type: "scooter"
+                notes: null
+                created_at: "2026-06-21T10:15:00Z"
+        "400":
+          description: |
+            Validation failed — name required (AC-09), name too long, type not recognized (AC-10),
+            or note too long. The Vehicle's stored details are unchanged.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                name_required:
+                  value: { code: "vehicle.name_required", message: "A name is required." }
+                type_not_recognized:
+                  value:
+                    code: "vehicle.type_not_recognized"
+                    message: "That vehicle type is not recognized."
+                    details:
+                      recognized: ["car", "motorcycle", "bicycle", "scooter", "atv", "boat", "other"]
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    delete:
+      summary: Delete one of the calling Owner's vehicles
+      operationId: deleteVehicle
+      description: |
+        Removes a Vehicle the calling Owner owns, together with all of its maintenance events
+        (DB-level ON DELETE CASCADE — realized by the events feature's FK). A Vehicle that does not
+        exist OR belongs to another Owner returns 404, indistinguishable from a non-existent one
+        (AC-08). Explicit user confirmation is a UI safeguard (AC-07), not an API contract. (US-04 /
+        AC-06)
+      responses:
+        "204":
+          description: No Content — the vehicle (and its events) were removed
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    # Owner session is carried by the Supabase auth cookie and resolved server-side via
+    # supabase.auth.getUser(); the browser never sends an Owner id. Not a bearer token.
+    SupabaseSession:
+      type: apiKey
+      in: cookie
+      name: sb-access-token
+
+  responses:
+    Unauthorized:
+      description: |
+        No active Owner session (Visitor). Page-level access is already guarded by middleware; the
+        Route Handler re-checks and returns this if the session is missing or invalid.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "auth.required"
+            message: "Sign in to manage your vehicles."
+    NotFound:
+      description: |
+        The Vehicle does not exist, or it exists but belongs to another Owner. The two cases are
+        intentionally indistinguishable so a guessed id cannot confirm another Owner's data (AC-08).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "vehicle.not_found"
+            message: "Vehicle not found."
+
+  schemas:
+    # Unified error envelope. `code` is the neutral `module.error_name` convention.
+    Error:
+      type: object
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          pattern: "^[a-z_]+\\.[a-z_]+$"
+          example: "vehicle.name_required"
+        message: { type: string }
+        details:
+          type: object
+          description: optional structured context (e.g. the recognized type set on a type error)
+
+    # Recognized, extensible Vehicle type set — validated in app logic (data-model.md / CONTEXT.md).
+    # Canonical lowercase codes; requests are normalized (trim + lowercase) before this check.
+    VehicleType:
+      type: string
+      enum: [car, motorcycle, bicycle, scooter, atv, boat, other]
+
+    # Response DTO. Traces to data-model.md `vehicles`. user_id is omitted — it is always the calling
+    # Owner and is never returned to or accepted from the client.
+    Vehicle:
+      type: object
+      required: [id, name, type, notes, created_at]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }                      # vehicles.id
+        name: { type: string, minLength: 1, maxLength: 100 }    # vehicles.name (trimmed, non-empty)
+        type: { $ref: "#/components/schemas/VehicleType" }      # vehicles.type (canonical)
+        notes: { type: [string, "null"], maxLength: 2000 }      # vehicles.notes (optional)
+        created_at: { type: string, format: date-time }         # vehicles.created_at
+
+    # Create request. Server trims `name`, normalizes + validates `type`. `type` is a free string here
+    # (not the strict enum) because the contract accepts case/whitespace variants the server folds to a
+    # canonical code (AC-03); an unrecognized value yields 400 vehicle.type_not_recognized.
+    VehicleCreate:
+      type: object
+      required: [name, type]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: trimmed server-side; must be non-empty after trimming (AC-02)
+        type:
+          type: string
+          description: >
+            normalized (trim + lowercase) then checked against the recognized set
+            (car, motorcycle, bicycle, scooter, atv, boat, other) — AC-03
+        notes:
+          type: [string, "null"]
+          maxLength: 2000
+          description: optional free-text note
+
+    # Edit request — partial; every field optional, but at least one must be present.
+    VehicleUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: trimmed server-side; must be non-empty after trimming (AC-09)
+        type:
+          type: string
+          description: normalized then checked against the recognized set (AC-10)
+        notes:
+          type: [string, "null"]
+          maxLength: 2000
+
+    # Plain list envelope — NO cursor pagination (deliberate deviation, see api-sync-report.md).
+    # A personal fleet is small and create is rate-limited; pagination adds surface without value.
+    VehicleList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Vehicle" }

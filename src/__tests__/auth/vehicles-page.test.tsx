@@ -12,14 +12,20 @@ jest.mock('next/navigation', () => ({
   redirect: jest.fn(),
 }))
 
+// The page now fetches the Owner's vehicles server-side (vehicles feature, T7);
+// this shell test only cares about the auth chrome, so stub the data access.
+jest.mock('@/lib/vehicles/queries')
+
 import React from 'react'
 import { render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { MantineProvider } from '@mantine/core'
 import { createClient } from '@/lib/supabase/server'
+import { listVehicles } from '@/lib/vehicles/queries'
 import VehiclesPage from '@/app/(protected)/vehicles/page'
 
 const mockCreateClient = createClient as jest.MockedFunction<typeof createClient>
+const mockList = listVehicles as jest.MockedFunction<typeof listVehicles>
 
 function mockUser(name: string) {
   mockCreateClient.mockResolvedValue({
@@ -38,6 +44,7 @@ async function renderPage() {
 }
 
 describe('T6: protected vehicles page shell', () => {
+  beforeEach(() => mockList.mockResolvedValue([]))
   afterEach(() => jest.clearAllMocks())
 
   it('AC-04: renders owner name when session is valid', async () => {
