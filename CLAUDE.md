@@ -30,6 +30,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 API routes живуть у `src/app/api/` — саме тут вся бізнес-логіка (валідація, запити до БД).
 React компоненти у `src/app/` — тільки UI, звертаються до API routes.
 
+## Architecture Decisions (ADR)
+
+Feature-scoped decisions live in `docs/features/<slug>/adr/`. Cross-cutting, repo-wide
+decisions (not tied to one feature) live in `docs/adr/` with their own `NNNN` numbering.
+Both follow the MADR format. ADRs are immutable — supersede with a new record instead of
+editing. See `docs/adr/0001-keep-monolithic-nextjs-defer-backend-extraction.md` for the
+current stance on staying a monolithic Next.js app.
+
 ## Data Model
 
 ```sql
