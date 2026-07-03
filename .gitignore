@@ -5,5 +5,6 @@
 node_modules/
 .next/
 .DS_Store
+.idea/
 next-env.d.ts
 tsconfig.tsbuildinfo
