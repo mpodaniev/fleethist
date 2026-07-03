@@ -23,7 +23,8 @@ jobs:
 
           code=$(curl -s -o /dev/null -w '%{http_code}' \
             "$SUPABASE_URL/rest/v1/" \
-            -H "apikey: $SUPABASE_ANON_KEY")
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY")
 
           echo "Supabase REST responded HTTP $code"
 
