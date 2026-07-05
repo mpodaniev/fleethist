@@ -18,8 +18,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Фреймворк | Next.js 14 (App Router) + TypeScript |
 | UI | Mantine v7 |
 | База даних | PostgreSQL через Supabase |
-| Auth | Supabase Auth (email/пароль) |
+| Auth | Supabase Auth (Google OAuth) |
 | Деплой | Vercel |
+| Прод | https://fleethist.vercel.app |
 
 ## Architecture
 
