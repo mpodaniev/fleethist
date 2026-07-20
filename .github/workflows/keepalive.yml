@@ -26,7 +26,10 @@ jobs:
           # still a genuine query, and no data is exposed. The REST root (/rest/v1/)
           # is not usable here: it rejects the legacy anon key with
           # UNAUTHORIZED_INVALID_API_KEY_TYPE.
+          # --retry covers transient runner-side DNS/connection blips (e.g. curl
+          # exit 6, "Couldn't resolve host") that have nothing to do with Supabase.
           code=$(curl -s -o /dev/null -w '%{http_code}' \
+            --retry 3 --retry-delay 5 --retry-connrefused \
             "$SUPABASE_URL/rest/v1/vehicles?select=id&limit=1" \
             -H "apikey: $SUPABASE_ANON_KEY" \
             -H "Authorization: Bearer $SUPABASE_ANON_KEY")
